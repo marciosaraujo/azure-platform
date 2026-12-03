@@ -2,7 +2,6 @@
 mock_provider "azurerm" {}
 
 variables {
-  allowed_cidrs  = ["203.0.113.10/32"]
   alert_email    = "ops@example.com"
   ssh_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJSRRZvOS9Vp2BG0E9yIgRMNGLKRLaBgkBcHzjzQCvYD test"
 }
@@ -50,8 +49,13 @@ run "traffic_only_goes_through_the_hub" {
   }
 
   assert {
-    condition     = azurerm_network_security_rule.web_in["deny-all"].access == "Deny" && azurerm_network_security_rule.web_in["allow-firewall"].source_address_prefix == azurerm_subnet.firewall.address_prefixes[0]
-    error_message = "Only the firewall subnet and the health probe may reach the web subnet."
+    condition     = [for rule in azurerm_network_security_rule.web_in : rule.source_address_prefix if rule.access == "Allow"] == ["AzureLoadBalancer"]
+    error_message = "On its own, this lab lets only the health probe reach the web subnet."
+  }
+
+  assert {
+    condition     = length(azurerm_firewall_policy_rule_collection_group.this.nat_rule_collection) == 0
+    error_message = "The firewall must not publish the app: it would skip TLS and the WAF."
   }
 }
 
@@ -62,24 +66,4 @@ run "storage_is_private_and_keyless" {
     condition     = azurerm_storage_account.this.public_network_access == "Disabled" && !azurerm_storage_account.this.shared_access_key_enabled
     error_message = "Storage must be reachable only through the private endpoint, with Entra ID."
   }
-}
-
-run "rejects_open_access" {
-  command = plan
-
-  variables {
-    allowed_cidrs = ["0.0.0.0/0"]
-  }
-
-  expect_failures = [var.allowed_cidrs]
-}
-
-run "rejects_invalid_cidr" {
-  command = plan
-
-  variables {
-    allowed_cidrs = ["203.0.113.10"]
-  }
-
-  expect_failures = [var.allowed_cidrs]
 }

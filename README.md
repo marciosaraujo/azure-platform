@@ -8,7 +8,7 @@ I built it as a study lab, to show how I design for Azure and how I write Terraf
 
 ```mermaid
 flowchart LR
-  user([Allowed IPs]) -->|HTTP 80| fw
+  agw([azure-app-gateway lab<br/>HTTPS and WAF]) --> fw
   subgraph hub[Hub VNet 10.0.0.0/22]
     fw[Azure Firewall Basic<br/>zones 1-2-3]
   end
@@ -19,7 +19,7 @@ flowchart LR
     lb --> vm3[VM zone 3]
     pe[Private Endpoint]
   end
-  fw -->|DNAT over peering| lb
+  fw -->|over peering| lb
   vm1 & vm2 & vm3 -->|managed identity| pe
   pe --> st[(Blob Storage ZRS)]
   vm1 & vm2 & vm3 -.->|default route| fw
@@ -31,16 +31,17 @@ flowchart LR
 | Topic | File |
 | :-- | :-- |
 | Hub-spoke, peering, forced routing, network security groups | [`terraform/network.tf`](terraform/network.tf) |
-| Inbound DNAT and an outbound allowlist | [`terraform/firewall.tf`](terraform/firewall.tf) |
+| Firewall with an outbound allowlist | [`terraform/firewall.tf`](terraform/firewall.tf) |
 | Scale set across zones, health checks, rolling upgrades, repair, autoscale | [`terraform/compute.tf`](terraform/compute.tf) |
 | Private Endpoint, private DNS, managed identity, least-privilege role | [`terraform/storage.tf`](terraform/storage.tf) |
 | Firewall logs, health alert, budget alert | [`terraform/monitoring.tf`](terraform/monitoring.tf) |
-| Input validation that refuses unsafe values | [`terraform/variables.tf`](terraform/variables.tf) |
 | Architecture rules as tests, with a mocked provider | [`terraform/tests/architecture.tftest.hcl`](terraform/tests/architecture.tftest.hcl) |
 
 ## Design decisions
 
-**The load balancer is internal.** The spoke's default route points to the firewall. With a public load balancer, replies would go to a firewall that never saw the request, and it would drop them. [Microsoft recommends](https://learn.microsoft.com/en-us/azure/firewall/integrate-lb) sending inbound traffic through the firewall to an internal load balancer instead.
+**The load balancer is internal.** The spoke's default route points to the firewall. With a public load balancer, replies would go to a firewall that never saw the request, and it would drop them. [Microsoft recommends](https://learn.microsoft.com/en-us/azure/firewall/integrate-lb) an internal load balancer instead.
+
+**The lab has no public entry of its own.** The firewall could publish the app, but only by passing the connection along, with no TLS and no inspection of the requests. [azure-app-gateway](https://github.com/marciosaraujo/azure-app-gateway) does that job and adds the firewall and network security rules it needs.
 
 **VMs install nothing at boot.** The app uses only the Python standard library, so a replacement VM does not depend on a package mirror.
 
@@ -68,7 +69,7 @@ python3 app/test_app.py
 cd terraform && terraform init -backend=false && terraform test
 ```
 
-The Terraform tests use a mocked provider, so they need no Azure account. They fail if a change breaks the design: three zones, no public IPs on VMs, default route through the firewall, private storage, no open access. The same checks run in GitHub Actions on every pull request.
+The Terraform tests use a mocked provider, so they need no Azure account. They fail if a change breaks the design: three zones, no public IPs on VMs, default route through the firewall, private storage, no public entry. The same checks run in GitHub Actions on every pull request.
 
 They cannot prove what only Azure can answer, such as quotas, regional capacity and real failover time.
 
@@ -119,10 +120,12 @@ terraform apply lab.tfplan
 
 ### Check the result
 
+The app is reachable once [azure-app-gateway](https://github.com/marciosaraujo/azure-app-gateway) is deployed. Use the host name you chose there:
+
 ```bash
-curl "$(terraform output -raw url)/"          # which VM and zone answered
-curl "$(terraform output -raw url)/storage"   # storage_ip must be a 10.1.1.x address
-../scripts/failover.sh 1                      # power off zone 1 and count failures
+curl https://vm.lab.example.com/                       # which VM and zone answered
+curl https://vm.lab.example.com/storage                # storage_ip must be a 10.1.1.x address
+../scripts/failover.sh https://vm.lab.example.com 1    # power off zone 1 and count failures
 ```
 
 Outbound traffic the firewall blocked, in Log Analytics:
@@ -139,9 +142,12 @@ terraform destroy
 
 ## Known limits
 
-- HTTP only. TLS and a web application firewall would need Application Gateway or Front Door, so access is restricted to `allowed_cidrs`.
+- The VMs speak HTTP inside the private network. TLS ends at the Application Gateway.
 - One resource group, to keep the lab easy to destroy. A company would split hub and spokes into separate subscriptions.
 
-## Related lab
+## Related labs
 
-[aks-gitops](https://github.com/marciosaraujo/aks-gitops) adds a private AKS cluster as another spoke of this hub. It has its own repository and state, finds the hub by name and adds its own rule group to the firewall policy.
+Each one has its own repository and state, finds the hub by name and adds its own rule group to the firewall policy.
+
+- [azure-app-gateway](https://github.com/marciosaraujo/azure-app-gateway): the HTTPS entry, with a web application firewall, for this lab and the cluster.
+- [aks-gitops](https://github.com/marciosaraujo/aks-gitops): a private AKS cluster as another spoke of this hub.
