@@ -142,7 +142,6 @@ terraform destroy
 - HTTP only. TLS and a web application firewall would need Application Gateway or Front Door, so access is restricted to `allowed_cidrs`.
 - One resource group, to keep the lab easy to destroy. A company would split hub and spokes into separate subscriptions.
 
-## Next
+## Related lab
 
-1. AKS in its own spoke, using the same hub.
-2. Prometheus, Grafana and SLO alerts for the cluster.
+[aks-gitops](https://github.com/marciosaraujo/aks-gitops) adds a private AKS cluster as another spoke of this hub. It has its own repository and state, finds the hub by name and adds its own rule group to the firewall policy.
