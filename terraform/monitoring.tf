@@ -14,7 +14,7 @@ resource "azurerm_monitor_diagnostic_setting" "firewall" {
   log_analytics_destination_type = "Dedicated"
 
   dynamic "enabled_log" {
-    for_each = toset(["AZFWApplicationRule", "AZFWNatRule", "AZFWNetworkRule"])
+    for_each = toset(["AZFWApplicationRule", "AZFWNetworkRule"])
     content {
       category = enabled_log.value
     }

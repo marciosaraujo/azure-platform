@@ -43,24 +43,6 @@ resource "azurerm_firewall_policy_rule_collection_group" "this" {
   firewall_policy_id = azurerm_firewall_policy.this.id
   priority           = 100
 
-  # Inbound goes firewall -> internal load balancer. A public load balancer would break here:
-  # replies would follow the default route to the firewall, which never saw the request.
-  nat_rule_collection {
-    name     = "inbound"
-    priority = 100
-    action   = "Dnat"
-
-    rule {
-      name                = "http-to-load-balancer"
-      protocols           = ["TCP"]
-      source_addresses    = var.allowed_cidrs
-      destination_address = azurerm_public_ip.firewall["data"].ip_address
-      destination_ports   = ["80"]
-      translated_address  = azurerm_lb.web.frontend_ip_configuration[0].private_ip_address
-      translated_port     = "80"
-    }
-  }
-
   # Outbound is an allowlist: anything not listed is dropped and logged.
   application_rule_collection {
     name     = "outbound"

@@ -108,9 +108,10 @@ resource "azurerm_network_security_group" "web" {
   location            = azurerm_resource_group.this.location
 }
 
+# Nobody reaches the app by default. The lab that publishes it adds its own rule here:
+# https://github.com/marciosaraujo/azure-app-gateway
 resource "azurerm_network_security_rule" "web_in" {
   for_each = {
-    allow-firewall     = { priority = 100, access = "Allow", protocol = "Tcp", source = local.firewall_cidr, port = "8080" }
     allow-health-probe = { priority = 110, access = "Allow", protocol = "Tcp", source = "AzureLoadBalancer", port = "8080" }
     deny-all           = { priority = 4096, access = "Deny", protocol = "*", source = "*", port = "*" }
   }

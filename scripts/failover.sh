@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Powers off every web VM in one zone and records who answers for three minutes.
-# Usage: scripts/failover.sh [zone]   (default: 1)
+# Usage: scripts/failover.sh <url> [zone]   (default zone: 1)
+# For a self-signed certificate, set CURL_CA_BUNDLE to its .crt file.
 set -euo pipefail
 
-zone="${1:-1}"
+url="${1:?usage: failover.sh <url> [zone]}"
+zone="${2:-1}"
 [[ "$zone" =~ ^[123]$ ]] || { echo "zone must be 1, 2 or 3" >&2; exit 1; }
 
 tf="$(cd "$(dirname "$0")/../terraform" && pwd)"
-url="$(terraform -chdir="$tf" output -raw url)"
 rg="$(terraform -chdir="$tf" output -raw resource_group)"
 
 ids="$(az vm list -g "$rg" --query "[?zones[0]=='$zone'].id" -o tsv)"

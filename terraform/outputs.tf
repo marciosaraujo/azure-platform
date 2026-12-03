@@ -1,8 +1,3 @@
-output "url" {
-  description = "Public entry point, on the hub firewall."
-  value       = "http://${azurerm_public_ip.firewall["data"].ip_address}"
-}
-
 output "resource_group" {
   value = azurerm_resource_group.this.name
 }
